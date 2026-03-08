@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Voronoi Map</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+html, body {
+  margin:0;
+  padding:0;
+}
+#map {
+  height:100vh;
+}
+</style>
+
+</head>
+<body>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/d3-delaunay@6"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// -----------------------
+// 1. Create map
+// -----------------------
+
+const map = L.map('map').setView([12.97, 77.59], 11); // Bangalore
+
+L.tileLayer(
+  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+).addTo(map);
+
+
+// -----------------------
+// 2. Generate seed points
+// -----------------------
+
+const bounds = map.getBounds();
+
+function randomLatLng() {
+  return [
+    bounds.getSouth() + Math.random() * (bounds.getNorth() - bounds.getSouth()),
+    bounds.getWest() + Math.random() * (bounds.getEast() - bounds.getWest())
+  ];
+}
+
+let points = [];
+
+for(let i=0;i<20;i++){
+  points.push(randomLatLng());
+}
+
+
+// -----------------------
+// 3. Convert lat/lng → map pixels
+// -----------------------
+
+function latLngToPoint(p){
+  return map.latLngToLayerPoint(p);
+}
+
+const projected = points.map(p=>{
+  let pt = latLngToPoint(p);
+  return [pt.x, pt.y];
+});
+
+
+// -----------------------
+// 4. Create Delaunay
+// -----------------------
+
+const delaunay = d3.Delaunay.from(projected);
+const voronoi = delaunay.voronoi([
+  0,
+  0,
+  map.getSize().x,
+  map.getSize().y
+]);
+
+
+// -----------------------
+// 5. Convert Voronoi → GeoJSON
+// -----------------------
+
+let features = [];
+
+for (let poly of voronoi.cellPolygons()) {
+
+  let coords = [];
+
+  for (let p of poly) {
+    let latlng = map.layerPointToLatLng([p[0], p[1]]);
+    coords.push([latlng.lng, latlng.lat]);
+  }
+
+  features.push({
+    type: "Feature",
+    geometry: {
+      type: "Polygon",
+      coordinates: [coords]
+    }
+  });
+}
+
+const geojson = {
+  type: "FeatureCollection",
+  features: features
+};
+
+
+// -----------------------
+// 6. Draw polygons
+// -----------------------
+
+L.geoJSON(geojson, {
+  style: {
+    color: "blue",
+    weight: 1,
+    fillOpacity: 0.2
+  }
+}).addTo(map);
+
+
+// -----------------------
+// 7. Draw seed markers
+// -----------------------
+
+points.forEach(p=>{
+  L.circleMarker(p,{
+    radius:4,
+    color:"red"
+  }).addTo(map);
+});
+
+</script>
+
+</body>
+</html>
